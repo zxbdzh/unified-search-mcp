@@ -11,6 +11,11 @@
   - GitHub 仓库搜索（含 star 数，自动处理 AND 语义导致的零结果）
   - 中文维基百科
   - arXiv + Crossref 论文检索
+- **论坛免登录直搜**（`source=forum` / `sov2ex`）：
+  - V2EX → sov2ex 的 ES 索引，标题+正文+附言+回复全命中，准实时
+  - linux.do → 匿名抓 `top.json`（全站热门）+ `latest.json`（最新）翻页，本地关键词过滤
+  - NodeSeek → 抓列表页 `?page=N` 翻页，本地关键词过滤
+  - 查询里写站名就只搜那一家，不写就三家一起搜；三者都**不需要账号**
 - **结果首行标注实际通路**：`[via exa · 812ms]`，失败时附带降级记录，来源可核验
 - **5 分钟结果缓存**，按 `source::query::count` 去重
 - **代理自动降级**：直连失败后走 `HTTPS_PROXY`，走系统 `curl`
@@ -90,7 +95,9 @@ GitHub / Wikipedia / arXiv / Crossref 不需要 key（GitHub 匿名限流 10 次
 export HTTPS_PROXY=http://127.0.0.1:7890
 ```
 
-不设代理也能用，只是做不到直连的源会失败。Windows 10+ / macOS / 主流 Linux 都自带 `curl`。
+不设代理也能用，只是做不到直连的源会失败。
+
+论坛源（V2EX / linux.do / NodeSeek）在直连失败后还会兜底尝试 `http://127.0.0.1:7890`，因为 Node 的 fetch 拿不到系统代理。Windows 10+ / macOS / 主流 Linux 都自带 `curl`。
 
 ## 工具参数
 
@@ -102,9 +109,10 @@ export HTTPS_PROXY=http://127.0.0.1:7890
 }
 ```
 
-- `source`：`auto`（默认）、`web`，或指定单一来源 `exa` / `tavily` / `anysearch` / `bing` / `github` / `wikipedia` / `arxiv` / `crossref`
+- `source`：`auto`（默认）、`web`，或指定单一来源 `exa` / `tavily` / `anysearch` / `bing` / `github` / `wikipedia` / `arxiv` / `crossref` / `forum` / `sov2ex`
 - 指定 `source` 时只调用该源，静默降级关闭，失败直接报错
 - `count`：1–10，默认 6
+- `pages`：论坛翻页深度 1–10，默认 4（仅 `forum` 生效；linux.do 每页会抓 top+latest 两条时间线）
 
 ## 设计取舍
 

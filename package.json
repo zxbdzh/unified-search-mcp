@@ -1,7 +1,7 @@
 {
   "name": "unified-search-mcp",
-  "version": "2.1.0",
-  "description": "多源搜索 MCP server：普通查询 Exa → Tavily → Anysearch → Bing 自动降级，GitHub / Wikipedia / arXiv / Crossref 垂直查询自动路由",
+  "version": "2.2.0",
+  "description": "多源搜索 MCP server：普通查询 Exa → Tavily → Anysearch → Bing 自动降级，GitHub / Wikipedia / arXiv / Crossref 垂直查询自动路由，V2EX / linux.do / NodeSeek 论坛免登录直搜",
   "type": "module",
   "bin": {
     "unified-search-mcp": "src/index.mjs"
@@ -25,7 +25,9 @@
     "tavily",
     "bing",
     "arxiv",
-    "crossref"
+    "crossref",
+    "v2ex",
+    "forum"
   ],
   "license": "MIT",
   "repository": {
