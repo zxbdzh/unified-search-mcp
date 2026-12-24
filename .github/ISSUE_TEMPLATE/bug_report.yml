@@ -1,0 +1,27 @@
+name: "反馈问题 / Bug"
+description: "报告 unified-search-mcp 的异常行为 / Report unexpected behavior"
+body:
+  - type: markdown
+    attributes:
+      value: "公开内容 / Public · 不贴密钥、私有查询、配置文件、代理凭据或完整响应。"
+  - type: input
+    id: environment
+    attributes:
+      label: "版本与环境 / Environment"
+      description: "Node.js 版本、操作系统、客户端和版本"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: "复现步骤 / Steps to reproduce"
+      description: "给出可公开的 query、source、count 和必要的 pages。注明实际通路与是否命中缓存。"
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: "预期和实际结果 / Expected vs. actual"
+      description: "哪一步开始不同？如有报错，只摘录脱敏后的关键一行。 / Where did it diverge? Quote only a redacted error line."
+    validations:
+      required: true
