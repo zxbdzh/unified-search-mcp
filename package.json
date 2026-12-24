@@ -29,7 +29,7 @@
     "v2ex",
     "forum"
   ],
-  "license": "MIT",
+  "license": "LicenseRef-MITNC-1.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/zxbdzh/unified-search-mcp.git"
