@@ -105,8 +105,10 @@ export HTTPS_PROXY=http://127.0.0.1:7890
 { "query": "sqlite", "source": "github", "count": 3 }
 ```
 
-- `source`：`auto`（默认）、`web`，或指定单一来源 `exa` / `tavily` / `anysearch` / `bing` / `github` / `wikipedia` / `arxiv` / `crossref` / `forum` / `sov2ex`
+- `source`：`auto`（默认）、`web`，或指定单一来源 `exa` / `tavily` / `anysearch` / `bing` / `github` / `wikipedia` / `arxiv` / `crossref` / `forum` / `sov2ex` / `x`
 - `auto` 自动选择；`web` 强制走普通网页链路。指定 `github`、`tavily` 等具体来源时不会切换到其他来源。
+- `source: "x"`：例如 `{"query":"coding agents","source":"x","handles":["bcherny","steipete"],"days":7}`。并行查询 AnySearch 和 Tavily（每次各一次，至少配置一种），按帖子 ID 去重，只保留 X / Twitter 状态页。可选 `handles` 限制最多 10 位作者，`days` 按帖子 ID 时间筛选最近 1–3650 天。通过 X oEmbed 核对作者和帖子 ID，取嵌入摘要；无法核验时丢弃。结果可能包含回复、遗漏新帖或截断长文，不等同于完整时间线。
+
 - `count`：1–10，默认 6
 - `pages`：`forum` 翻页深度，1–10。工具声明默认 3，服务收到空值时按 4 处理，推荐显式填写。linux.do 每页会抓取 top 和 latest 两条时间线。
 

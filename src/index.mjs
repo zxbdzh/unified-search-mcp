@@ -11,6 +11,7 @@
  *   EXA_KEY、ANYSEARCH_KEY
  */
 if (typeof process.loadEnvFile==='function') { /* 不额外读取 .env，密钥仍从私有文件加载。 */ }
+import { searchX } from "./x.mjs";
 import { execFile } from "node:child_process";
 import { createInterface } from "node:readline";
 import { readFileSync } from "node:fs";
@@ -50,9 +51,9 @@ function proxyCandidates() {
  * 这是本机唯一能可靠穿代理的通道：Node 的 NODE_USE_ENV_PROXY 只在进程启动时读取，
  * 运行期改 process.env 对已初始化的 fetch 无效（实测直连与"代理"都超时）。
  */
-function curlGet(url, proxy) {
+function curlGet(url, proxy, seconds = 30) {
   return new Promise((resolve, reject) => {
-    execFile("curl", ["-sL", "--max-time", "30", "-x", proxy, url], { maxBuffer: 20 * 1024 * 1024 },
+    execFile("curl", ["-sL", "--max-time", String(seconds), "-x", proxy, url], { maxBuffer: 20 * 1024 * 1024 },
       (err, stdout) => err ? reject(err) : resolve({ ok: true, status: 200, text: () => stdout, json: async () => JSON.parse(stdout) }));
   });
 }
@@ -170,7 +171,7 @@ async function tavilySearch(query, count) {
   const j = await r.json();
   const items = (j.results || []).map(x => ({ title: x.title, url: x.url, description: x.content || "" }));
   if (!items.length) throw new Error("返回空结果");
-  return { text: normalizeResults(items), via: "tavily", ms: Date.now() - started };
+  return { items, text: normalizeResults(items), via: "tavily", ms: Date.now() - started };
 }
 
 async function bingSearch(query, count) {
@@ -459,15 +460,34 @@ function classify(query) {
   return "web";
 }
 
+async function xSearch(query, count, opts) {
+  const load = async url => {
+    const endpoint = 'https://publish.twitter.com/oembed?url=' + url.replace('https://x.com/', 'https://twitter.com/');
+    const proxy = proxyCandidates()[0];
+    const r = proxy ? await curlGet(endpoint, proxy, 6) : await fetch(endpoint, {signal:AbortSignal.timeout(6000)});
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const embed = await r.json();
+    return embed;
+  };
+  const {items, ...result} = await searchX(query, count, opts, anySearch, tavilySearch, load);
+  for (const item of items) item.description = textOfHtml(item.description);
+  return {...result, text:normalizeResults(items)};
+}
+
 async function webSearch(args = {}) {
   const query = String(args.query || "").trim();
   if (!query) throw new Error("缺少 query 参数");
   const count = args.count===undefined?6:Number(args.count);
   if(!Number.isInteger(count)||count<1||count>10) throw new Error('count 必须为 1–10 整数');
   const source=args.source||'auto';
-  const sources={exa:exaSearch,tavily:tavilySearch,anysearch:anySearch,bing:bingSearch,github:githubSearch,wikipedia:wikipediaSearch,arxiv:arxivSearch,crossref:crossrefSearch,forum:forumSearch,sov2ex:sov2exSearch};
-  if(source!=='auto' && source!=='web' && !sources[source]) throw new Error('未知搜索源');
-  const key = `${source}::${query}::${count}::${args.pages||""}`;
+  const sources={x:xSearch,exa:exaSearch,tavily:tavilySearch,anysearch:anySearch,bing:bingSearch,github:githubSearch,wikipedia:wikipediaSearch,arxiv:arxivSearch,crossref:crossrefSearch,forum:forumSearch,sov2ex:sov2exSearch};
+  if(source!=='auto' && source!=='web' && !Object.hasOwn(sources,source)) throw new Error('未知搜索源');
+  if (source === 'x') {
+    const {handles = [], days} = args;
+    if (!Array.isArray(handles) || handles.length > 10 || !handles.every(h => typeof h === 'string' && /^@?[A-Za-z0-9_]{1,15}$/.test(h))) throw new Error('handles 需为最多 10 个 X 用户名');
+    if (days !== undefined && (!Number.isInteger(days) || days < 1 || days > 3650)) throw new Error('days 必须为 1–3650 整数');
+  }
+  const key = JSON.stringify([source,query,count,args.pages,args.handles,args.days]);
   const hit = cache.get(key);
   if (hit && Date.now() - hit.ts < CACHE_TTL) return { ...hit.value, cached: true };
   const errors = [];
@@ -479,7 +499,7 @@ async function webSearch(args = {}) {
     : [exaSearch, anySearch, bingSearch];
   let value;
   for (const fn of plans) {
-    try { value = await fn(query, count, { pages: args.pages }); break; }
+    try { value = await fn(query, count, { pages: args.pages, handles: args.handles, days: args.days }); break; }
     catch (e) { errors.push(`${fn.name.replace("Search", "")}: ${e.message}`); log(`${fn.name} failed`, e.message); }
   }
   if (!value) throw new Error(errors.join(" | "));
@@ -489,7 +509,7 @@ async function webSearch(args = {}) {
 }
 
 const send = obj => process.stdout.write(JSON.stringify(obj) + "\n");
-const TOOLS = [{ name: "web_search", description: "多源联网搜索：普通查询 Exa→Tavily→Anysearch→Bing；GitHub、Wikipedia、论文自动走专门免费源；V2EX / linux.do / NodeSeek 论坛查询免登录直搜（source=forum 或 sov2ex）。结果首行标注实际通路。", inputSchema: { type: "object", properties: { query: { type: "string" }, source: {type:"string",enum:["auto","web","exa","tavily","anysearch","bing","github","wikipedia","arxiv","crossref","forum","sov2ex"],description:"默认 auto；指定来源时仅调用该源，不静默降级。forum=三家论坛合并，sov2ex=仅 V2EX 全文。垂直搜索请提供干净关键词。"}, count: { type: "integer", minimum: 1, maximum: 10, default: 6 }, pages: { type: "integer", minimum: 1, maximum: 10, default: 3, description: "论坛翻页深度，仅 forum 源生效" } }, required: ["query"] } }];
+const TOOLS = [{ name: "web_search", description: "多源联网搜索：普通查询 Exa→Tavily→Anysearch→Bing；GitHub、Wikipedia、论文自动走专门免费源；V2EX / linux.do / NodeSeek 论坛查询免登录直搜（source=forum 或 sov2ex）。结果首行标注实际通路。", inputSchema: { type: "object", properties: { query: { type: "string" }, source: {type:"string",enum:["auto","web","exa","tavily","anysearch","bing","github","wikipedia","arxiv","crossref","forum","sov2ex","x"],description:"默认 auto；指定来源时仅调用该源，不静默降级。forum=三家论坛合并，sov2ex=仅 V2EX 全文。source=x 搜 X 原帖，可按 handles 和 days 筛选。"}, handles:{type:"array",items:{type:"string"},maxItems:10,description:"仅 X，作者用户名"}, days:{type:"integer",minimum:1,maximum:3650,description:"仅 X，最近 N 天"}, count: { type: "integer", minimum: 1, maximum: 10, default: 6 }, pages: { type: "integer", minimum: 1, maximum: 10, default: 3, description: "论坛翻页深度，仅 forum 源生效" } }, required: ["query"] } }];
 const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
 rl.on("line", async line => {
   if (!line.trim()) return;
